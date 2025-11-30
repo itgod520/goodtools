@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>广州应用科技学院 - AI技术导论期末评分器</title>
+    <!-- 引入 Docx 解析库 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+    <!-- 引入 Chart.js 用于图表展示 -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            --primary-color: #0056b3;
+            --bg-color: #f4f7f9;
+            --card-bg: #ffffff;
+            --border-color: #dde2e6;
+        }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            margin: 0;
+            padding: 20px;
+            color: #333;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+        }
+        /* Header */
+        .header {
+            grid-column: 1 / -1;
+            background: var(--card-bg);
+            padding: 20px;
+            text-align: center;
+            border-bottom: 4px solid var(--primary-color);
+            box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+        }
+        .header h1 { margin: 0; font-size: 24px; color: var(--primary-color); }
+        .header h2 { margin: 10px 0 0; font-size: 18px; font-weight: normal; }
+        .header .meta { font-size: 14px; color: #666; margin-top: 5px; }
+
+        /* Card Styles */
+        .card {
+            background: var(--card-bg);
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+        }
+        .full-width { grid-column: 1 / -1; }
+
+        /* Upload Section */
+        .upload-area {
+            border: 2px dashed var(--border-color);
+            padding: 30px;
+            text-align: center;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: 0.3s;
+        }
+        .upload-area:hover { border-color: var(--primary-color); background: #f0f8ff; }
+
+        /* Grading Table */
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+        th, td { border: 1px solid var(--border-color); padding: 10px; text-align: left; }
+        th { background: #f8f9fa; font-weight: 600; }
+        .score-input { width: 60px; padding: 5px; font-weight: bold; text-align: center; }
+        .criteria-text { font-size: 0.9em; color: #555; }
+        .total-row { background: #eef2f5; font-weight: bold; font-size: 1.1em; }
+
+        /* AI Assistant Section */
+        .ai-panel {
+            background: #eef6ff;
+            border: 1px solid #cce5ff;
+        }
+        .btn {
+            background: var(--primary-color);
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 14px;
+            margin-right: 10px;
+        }
+        .btn:hover { background: #004494; }
+        .btn-outline { background: white; color: var(--primary-color); border: 1px solid var(--primary-color); }
+        textarea { width: 100%; height: 100px; margin-top: 10px; border: 1px solid #ddd; padding: 10px; border-radius: 5px; font-family: monospace;}
+
+        /* Result Display */
+        #radarChart { max-height: 300px; }
+        .signature-section { margin-top: 20px; display: flex; justify-content: space-between; align-items: flex-end; }
+        .hidden { display: none; }
+        
+        /* Preview Content */
+        #docPreview {
+            max-height: 300px;
+            overflow-y: auto;
+            border: 1px solid #eee;
+            padding: 10px;
+            font-size: 12px;
+            background: #fafafa;
+        }
+    </style>
+</head>
+<body>
+
+<div class="header">
+    <h1>广州应用科技学院</h1>
+    <h2>2025–2026学年第一学期 《AI技术导论》期末考查评分表</h2>
+    <div class="meta">考核题目：A（B）：综合设计大作业 | 总分：100分</div>
+</div>
+
+<div class="container">
+
+    <!-- 左侧：文件与AI助手 -->
+    <div class="card">
+        <h3>1. 作业上传与解析</h3>
+        <p style="font-size: 12px; color: #666;">支持 .docx 格式，将提取文字用于生成评分分析。</p>
+        <div class="upload-area" onclick="document.getElementById('fileInput').click()">
+            <input type="file" id="fileInput" accept=".docx" style="display:none" onchange="handleFile(this)">
+            <p>点击或拖拽上传学生大作业 (.docx)</p>
+            <p id="fileName" style="font-weight: bold; color: var(--primary-color);"></p>
+        </div>
+        
+        <div id="previewSection" class="hidden" style="margin-top:15px;">
+            <h4>文档内容预览 (提取前1000字):</h4>
+            <div id="docPreview"></div>
+        </div>
+    </div>
+
+    <div class="card ai-panel">
+        <h3>2. AI 智能评分助手</h3>
+        <p style="font-size: 12px;">由于浏览器无法直接运行大模型，请使用“复制提示词”功能，将其发送给 DeepSeek/ChatGPT/文心一言，然后将返回的JSON粘贴回来。</p>
+        
+        <button class="btn" onclick="generatePrompt()">生成评分提示词</button>
+        <button class="btn btn-outline" onclick="copyPrompt()">复制提示词</button>
+        
+        <textarea id="promptOutput" placeholder="生成的Prompt将显示在这里..." readonly></textarea>
+        
+        <div style="margin-top: 15px; border-top: 1px dashed #ccc; padding-top: 10px;">
+            <label style="font-weight: bold; font-size: 14px;">粘贴 AI 返回的 JSON 结果:</label>
+            <textarea id="aiJsonInput" placeholder='例如: {"scores": [8, 25, 20, 12, 18], "comments": "..."}'></textarea>
+            <button class="btn" style="margin-top: 5px;" onclick="applyAiScores()">应用 AI 评分</button>
+        </div>
+    </div>
+
+    <!-- 底部：评分标准表 -->
+    <div class="card full-width" id="scoreSheet">
+        <h3>3. 评分详情表</h3>
+        <table>
+            <thead>
+                <tr>
+                    <th width="15%">考核内容</th>
+                    <th width="45%">评分标准</th>
+                    <th width="10%">满分</th>
+                    <th width="15%">得分</th>
+                    <th width="15%">评语/备注</th>
+                </tr>
+            </thead>
+            <tbody>
+                <!-- Row 1 -->
+                <tr>
+                    <td><strong>项目选题与需求分析</strong></td>
+                    <td>
+                        <div class="criteria-text">
+                            A(10): 创新实用，需求清晰，调研充分<br>
+                            B(6): 选题合理，基本完整，有调研<br>
+                            C(2): 选题模糊，缺乏调研
+                        </div>
+                    </td>
+                    <td>10</td>
+                    <td><input type="number" class="score-input" id="score1" max="10" min="0" oninput="updateTotal()"></td>
+                    <td><textarea rows="2" style="height:auto; font-size:12px;" id="comment1"></textarea></td>
+                </tr>
+                <!-- Row 2 -->
+                <tr>
+                    <td><strong>技术实现与工具应用</strong></td>
+                    <td>
+                        <div class="criteria-text">
+                            A(30): 熟练使用AIGC工具，代码规范，实现完整<br>
+                            B(20): 完成基本功能，实现较为完整<br>
+                            C(10): 工具不熟练，有明显缺陷
+                        </div>
+                    </td>
+                    <td>30</td>
+                    <td><input type="number" class="score-input" id="score2" max="30" min="0" oninput="updateTotal()"></td>
+                    <td><textarea rows="2" style="height:auto; font-size:12px;" id="comment2"></textarea></td>
+                </tr>
+                <!-- Row 3 -->
+                <tr>
+                    <td><strong>作品完成度与创新性</strong></td>
+                    <td>
+                        <div class="criteria-text">
+                            A(25): 功能丰富，输出质量高，明显创新<br>
+                            B(15): 功能较完整，质量一般<br>
+                            C(5): 功能严重缺失，质量差
+                        </div>
+                    </td>
+                    <td>25</td>
+                    <td><input type="number" class="score-input" id="score3" max="25" min="0" oninput="updateTotal()"></td>
+                    <td><textarea rows="2" style="height:auto; font-size:12px;" id="comment3"></textarea></td>
+                </tr>
+                <!-- Row 4 -->
+                <tr>
+                    <td><strong>伦理与安全意识</strong></td>
+                    <td>
+                        <div class="criteria-text">
+                            A(15): 充分体现思考，提出有效应对策略<br>
+                            B(8): 有一定考虑，缺乏深入分析<br>
+                            C(3): 未体现意识
+                        </div>
+                    </td>
+                    <td>15</td>
+                    <td><input type="number" class="score-input" id="score4" max="15" min="0" oninput="updateTotal()"></td>
+                    <td><textarea rows="2" style="height:auto; font-size:12px;" id="comment4"></textarea></td>
+                </tr>
+                <!-- Row 5 -->
+                <tr>
+                    <td><strong>答辩演示规范要求</strong><br><span style="font-size:10px; color:#888;">*注：此处评估报告结构与逻辑</span></td>
+                    <td>
+                        <div class="criteria-text">
+                            A(20): 结构完整，逻辑清晰，表达清楚<br>
+                            B(12): 结构基本完整，表达一般<br>
+                            C(5): 结构不完整，表达差
+                        </div>
+                    </td>
+                    <td>20</td>
+                    <td><input type="number" class="score-input" id="score5" max="20" min="0" oninput="updateTotal()"></td>
+                    <td><textarea rows="2" style="height:auto; font-size:12px;" id="comment5"></textarea></td>
+                </tr>
+                <!-- Total -->
+                <tr class="total-row">
+                    <td colspan="2" style="text-align: right;">总评分：</td>
+                    <td colspan="3"><span id="totalScore" style="color: var(--primary-color); font-size: 24px;">0</span> 分</td>
+                </tr>
+            </tbody>
+        </table>
+
+        <div class="signature-section">
+            <div style="width: 40%;">
+                <canvas id="gradeRadar"></canvas>
+            </div>
+            <div style="width: 50%; text-align: right;">
+                <p>评分人签名：______________________</p>
+                <p>日期：<span id="currentDate"></span></p>
+                <button class="btn" onclick="window.print()">打印/保存为PDF</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // 初始化日期
+    const now = new Date();
+    document.getElementById('currentDate').innerText = `${now.getFullYear()}年${now.getMonth()+1}月${now.getDate()}日`;
+
+    let extractedText = "";
+    let extractedImgCount = 0;
+
+    // 处理文件上传
+    function handleFile(input) {
+        const file = input.files[0];
+        if (!file) return;
+        document.getElementById('fileName').innerText = "已加载: " + file.name;
+
+        const reader = new FileReader();
+        reader.onload = function(event) {
+            const arrayBuffer = event.target.result;
+            
+            // 使用 mammoth 解析 docx
+            mammoth.convertToHtml({arrayBuffer: arrayBuffer})
+                .then(displayResult)
+                .catch(handleError);
+        };
+        reader.readAsArrayBuffer(file);
+    }
+
+    function displayResult(result) {
+        // 简单的HTML转纯文本，保留换行
+        const rawHtml = result.value;
+        const tempDiv = document.createElement("div");
+        tempDiv.innerHTML = rawHtml;
+        extractedText = tempDiv.innerText;
+        
+        // 估算图片数量 (mammoth默认转换图片为base64，检测img标签)
+        extractedImgCount = (rawHtml.match(/<img/g) || []).length;
+
+        document.getElementById('previewSection').classList.remove('hidden');
+        document.getElementById('docPreview').innerText = extractedText.substring(0, 1000) + "...(剩余内容隐藏)";
+        
+        alert(`解析成功！\n检测到字数：${extractedText.length}\n检测到图片：${extractedImgCount}张`);
+    }
+
+    function handleError(err) {
+        console.log(err);
+        alert("文件解析失败，请确保是标准的 .docx 文件。");
+    }
+
+    // 生成 AI 提示词
+    function generatePrompt() {
+        if (!extractedText) {
+            alert("请先上传并解析作业文件！");
+            return;
+        }
+
+        const rubricText = `
+        评分标准如下（总分100）：
+        1. 项目选题与需求分析（10分）：创新实用，需求清晰，调研充分为优（10分）；基本完整为良（6分）；模糊为差（2分）。
+        2. 技术实现与工具应用（30分）：熟练使用AIGC工具（如DeepSeek等），代码规范，实现完整为优（30分）；基本功能完成为良（20分）；有缺陷为差（10分）。
+        3. 作品完成度与创新性（25分）：功能丰富，输出质量高，有创新为优（25分）；一般为良（15分）；质量差为差（5分）。
+        4. 伦理与安全意识（15分）：充分体现思考与应对策略为优（15分）；有一定考虑为良（8分）；无体现为差（3分）。
+        5. 报告结构与逻辑（20分）：结构完整，逻辑清晰为优（20分）；一般为良（12分）；差为差（5分）。
+        `;
+
+        const prompt = `你是一名《AI技术导论》课程的助教。请根据以下评分标准和学生作业内容进行评分。
+        
+        【评分标准】：
+        ${rubricText}
+
+        【学生作业内容】：
+        （注意：作业中包含 ${extractedImgCount} 张图片，图片内容请根据上下文推断，若文本描述了图片内容，视为图片有效）
+        作业文本开始：
+        ${extractedText.substring(0, 15000)} 
+        ...（文本结束）
+
+        【要求】：
+        请严格按照标准打分，并以纯JSON格式返回结果，不要包含Markdown标记。
+        格式如下：
+        {
+            "scores": [得分1, 得分2, 得分3, 得分4, 得分5],
+            "comments": ["评语1", "评语2", "评语3", "评语4", "评语5"],
+            "summary": "总体评价..."
+        }
+        请确保分数总和不超过100。
+        `;
+
+        document.getElementById('promptOutput').value = prompt;
+    }
+
+    function copyPrompt() {
+        const copyText = document.getElementById("promptOutput");
+        copyText.select();
+        document.execCommand("copy");
+        alert("提示词已复制！请前往 DeepSeek 或 ChatGPT 粘贴。");
+    }
+
+    // 应用 AI 评分结果
+    function applyAiScores() {
+        const jsonStr = document.getElementById('aiJsonInput').value;
+        try {
+            // 清理可能存在的 markdown 代码块标记
+            const cleanJson = jsonStr.replace(/```json/g, '').replace(/```/g, '').trim();
+            const data = JSON.parse(cleanJson);
+            
+            if (data.scores && data.scores.length === 5) {
+                document.getElementById('score1').value = data.scores[0];
+                document.getElementById('score2').value = data.scores[1];
+                document.getElementById('score3').value = data.scores[2];
+                document.getElementById('score4').value = data.scores[3];
+                document.getElementById('score5').value = data.scores[4];
+            }
+            
+            if (data.comments && data.comments.length === 5) {
+                document.getElementById('comment1').value = data.comments[0];
+                document.getElementById('comment2').value = data.comments[1];
+                document.getElementById('comment3').value = data.comments[2];
+                document.getElementById('comment4').value = data.comments[3];
+                document.getElementById('comment5').value = data.comments[4];
+            }
+
+            updateTotal();
+            alert("AI 评分已应用！");
+        } catch (e) {
+            alert("JSON 解析失败，请检查格式是否正确。");
+            console.error(e);
+        }
+    }
+
+    // 更新总分和图表
+    let radarChart = null;
+    function updateTotal() {
+        const s1 = parseFloat(document.getElementById('score1').value) || 0;
+        const s2 = parseFloat(document.getElementById('score2').value) || 0;
+        const s3 = parseFloat(document.getElementById('score3').value) || 0;
+        const s4 = parseFloat(document.getElementById('score4').value) || 0;
+        const s5 = parseFloat(document.getElementById('score5').value) || 0;
+
+        const total = s1 + s2 + s3 + s4 + s5;
+        document.getElementById('totalScore').innerText = total;
+
+        updateChart([s1, s2, s3, s4, s5]);
+    }
+
+    function updateChart(data) {
+        const ctx = document.getElementById('gradeRadar').getContext('2d');
+        const maxValues = [10, 30, 25, 15, 20];
+        
+        // 计算百分比用于雷达图均衡显示
+        const percentages = data.map((val, index) => (val / maxValues[index]) * 100);
+
+        if (radarChart) {
+            radarChart.data.datasets[0].data = data;
+            radarChart.update();
+        } else {
+            radarChart = new Chart(ctx, {
+                type: 'radar',
+                data: {
+                    labels: ['选题(10)', '技术(30)', '完成度(25)', '伦理(15)', '规范(20)'],
+                    datasets: [{
+                        label: '得分情况',
+                        data: data,
+                        backgroundColor: 'rgba(0, 86, 179, 0.2)',
+                        borderColor: 'rgba(0, 86, 179, 1)',
+                        borderWidth: 2
+                    }]
+                },
+                options: {
+                    scales: {
+                        r: {
+                            beginAtZero: true,
+                            suggestedMax: 30 // 为了视觉平衡，取最大分值的刻度
+                        }
+                    }
+                }
+            });
+        }
+    }
+</script>
+
+</body>
+</html>

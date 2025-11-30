@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>毕业设计题目查重定位工具</title>
+    <!-- 引入 SheetJS 解析 Excel -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <style>
+        :root {
+            --primary-color: #4a90e2;
+            --bg-color: #f5f7fa;
+            --card-bg: #ffffff;
+            --text-color: #333;
+        }
+
+        body {
+            font-family: 'PingFang SC', 'Microsoft YaHei', sans-serif;
+            background-color: var(--bg-color);
+            margin: 0;
+            padding: 20px;
+            color: var(--text-color);
+        }
+
+        .container {
+            max-width: 900px;
+            margin: 0 auto;
+            background: var(--card-bg);
+            padding: 40px;
+            border-radius: 12px;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.05);
+        }
+
+        h1 {
+            text-align: center;
+            color: #2c3e50;
+            margin-bottom: 30px;
+            font-size: 24px;
+        }
+
+        .section {
+            margin-bottom: 30px;
+            padding: 20px;
+            border: 1px solid #e1e4e8;
+            border-radius: 8px;
+            background: #fff;
+        }
+
+        .section-title {
+            font-weight: bold;
+            margin-bottom: 15px;
+            display: flex;
+            align-items: center;
+            color: var(--primary-color);
+        }
+
+        /* 文件上传样式 */
+        .file-upload-wrapper {
+            position: relative;
+            text-align: center;
+            border: 2px dashed #ddd;
+            padding: 30px;
+            border-radius: 8px;
+            transition: all 0.3s;
+        }
+        .file-upload-wrapper:hover {
+            border-color: var(--primary-color);
+            background-color: #f0f7ff;
+        }
+
+        /* 输入框与按钮 */
+        .search-box {
+            display: flex;
+            gap: 15px;
+        }
+        input[type="text"] {
+            flex: 1;
+            padding: 12px 15px;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            font-size: 16px;
+            outline: none;
+            transition: border-color 0.3s;
+        }
+        input[type="text"]:focus {
+            border-color: var(--primary-color);
+        }
+        button {
+            padding: 12px 30px;
+            background-color: var(--primary-color);
+            color: white;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 16px;
+            transition: background 0.2s;
+        }
+        button:hover {
+            background-color: #357abd;
+        }
+        button:disabled {
+            background-color: #ccc;
+            cursor: not-allowed;
+        }
+
+        /* 状态提示 */
+        #status-msg {
+            margin-top: 10px;
+            font-size: 14px;
+            color: #666;
+            text-align: center;
+        }
+
+        /* 结果列表样式 */
+        .result-item {
+            display: flex;
+            align-items: center;
+            padding: 15px;
+            border-bottom: 1px solid #eee;
+            transition: background 0.2s;
+        }
+        .result-item:hover {
+            background-color: #fafafa;
+        }
+        
+        .similarity-badge {
+            min-width: 70px;
+            height: 70px;
+            border-radius: 50%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            margin-right: 20px;
+            color: white;
+            font-weight: bold;
+            font-size: 18px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+        }
+        .similarity-badge span {
+            font-size: 10px;
+            opacity: 0.9;
+            font-weight: normal;
+        }
+
+        .result-text {
+            flex: 1;
+            font-size: 16px;
+            line-height: 1.6;
+            color: #555;
+        }
+
+        /* 颜色等级 */
+        .bg-danger { background-color: #ff4757; } /* 高重复 > 80% */
+        .bg-warning { background-color: #ffa502; } /* 中重复 50-80% */
+        .bg-success { background-color: #2ed573; } /* 低重复 < 50% */
+
+        /* 关键字高亮样式 (定位) */
+        .highlight {
+            background-color: #ffeaa7;
+            color: #d63031;
+            font-weight: bold;
+            border-bottom: 2px solid #d63031;
+            padding: 0 2px;
+        }
+
+        .empty-tip {
+            text-align: center;
+            color: #999;
+            padding: 20px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>🎓 毕业设计（论文）题目查重定位器</h1>
+
+    <!-- 步骤 1：上传 -->
+    <div class="section">
+        <div class="section-title">👉 第一步：上传选题 Excel 表格</div>
+        <div class="file-upload-wrapper">
+            <input type="file" id="fileInput" accept=".xlsx, .xls" style="position: absolute; width: 100%; height: 100%; opacity: 0; top:0; left:0; cursor: pointer;">
+            <p>点击或拖拽上传文件 (.xlsx / .xls)</p>
+            <p style="font-size: 12px; color: #999;">系统将自动锁定“毕业设计（论文）题目”列</p>
+        </div>
+        <div id="status-msg">等待上传...</div>
+    </div>
+
+    <!-- 步骤 2：检测 -->
+    <div class="section">
+        <div class="section-title">👉 第二步：输入拟定题目进行比对</div>
+        <div class="search-box">
+            <input type="text" id="inputTitle" placeholder="请输入你想写的题目..." disabled>
+            <button id="checkBtn" onclick="runDetection()" disabled>🔍 开始检测</button>
+        </div>
+    </div>
+
+    <!-- 结果展示 -->
+    <div class="section" id="result-section" style="display:none;">
+        <div class="section-title">📊 检测结果 (按相似度排序)</div>
+        <div id="result-list"></div>
+    </div>
+</div>
+
+<script>
+    let titlesData = []; // 存储提取出的题目列表
+
+    // 监听文件上传
+    document.getElementById('fileInput').addEventListener('change', function(e) {
+        const file = e.target.files[0];
+        if (!file) return;
+
+        const reader = new FileReader();
+        const statusMsg = document.getElementById('status-msg');
+        
+        statusMsg.innerText = "正在解析文件...";
+        statusMsg.style.color = "#e67e22";
+
+        reader.onload = function(e) {
+            try {
+                const data = new Uint8Array(e.target.result);
+                const workbook = XLSX.read(data, {type: 'array'});
+                const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+                
+                // 将表格转换为 JSON 格式
+                const jsonData = XLSX.utils.sheet_to_json(firstSheet);
+
+                if (jsonData.length === 0) {
+                    throw new Error("表格是空的");
+                }
+
+                // 寻找目标列名
+                // 1. 优先寻找完全匹配 "毕业设计（论文）题目" 的列
+                // 2. 如果没找到，寻找包含 "题目" 字样的列作为备选
+                const headers = Object.keys(jsonData[0]);
+                const exactKey = "毕业设计（论文）题目";
+                
+                let targetKey = headers.find(h => h.trim() === exactKey);
+                
+                // 模糊匹配逻辑（如果严格匹配失败）
+                if (!targetKey) {
+                    targetKey = headers.find(h => h.includes("题目") || h.includes("标题"));
+                }
+
+                if (!targetKey) {
+                    statusMsg.innerHTML = "❌ 错误：未找到名为<strong>“毕业设计（论文）题目”</strong>的列，请检查Excel表头。";
+                    statusMsg.style.color = "red";
+                    return;
+                }
+
+                // 提取数据，过滤掉空行，并转为字符串以防Excel里是数字
+                titlesData = jsonData.map(row => String(row[targetKey] || "")).filter(t => t.trim() !== "");
+
+                statusMsg.innerHTML = `✅ 读取成功！锁定列：<strong>【${targetKey}】</strong>，共加载 <strong>${titlesData.length}</strong> 个题目。`;
+                statusMsg.style.color = "green";
+
+                // 启用输入框和按钮
+                document.getElementById('inputTitle').disabled = false;
+                document.getElementById('checkBtn').disabled = false;
+
+            } catch (err) {
+                console.error(err);
+                statusMsg.innerText = "❌ 文件解析失败，请确保上传的是有效的Excel文件。";
+                statusMsg.style.color = "red";
+            }
+        };
+
+        reader.readAsArrayBuffer(file);
+    });
+
+    // 核心算法：Levenshtein 距离 (编辑距离)
+    function calculateSimilarity(s1, s2) {
+        const str1 = s1.toLowerCase().replace(/\s+/g, ""); // 去空格转小写
+        const str2 = s2.toLowerCase().replace(/\s+/g, "");
+        
+        const len1 = str1.length;
+        const len2 = str2.length;
+        if(len1 === 0 || len2 === 0) return 0;
+
+        const matrix = [];
+
+        for (let i = 0; i <= len1; i++) matrix[i] = [i];
+        for (let j = 0; j <= len2; j++) matrix[0][j] = j;
+
+        for (let i = 1; i <= len1; i++) {
+            for (let j = 1; j <= len2; j++) {
+                const cost = str1[i - 1] === str2[j - 1] ? 0 : 1;
+                matrix[i][j] = Math.min(
+                    matrix[i - 1][j] + 1,
+                    matrix[i][j - 1] + 1,
+                    matrix[i - 1][j - 1] + cost
+                );
+            }
+        }
+
+        const distance = matrix[len1][len2];
+        const maxLength = Math.max(len1, len2);
+        return ((1 - distance / maxLength) * 100).toFixed(1);
+    }
+
+    // 核心功能：高亮定位相同字符 (简单最长公共子序列变种)
+    function highlightCommonText(inputStr, targetStr) {
+        // 为了方便展示，我们将 targetStr 里的字符，凡是出现在 inputStr 里的，都高亮
+        // 这里使用一个简单的字符遍历匹配，虽然不是严格的LCS，但在视觉上对“查重”更直观
+        
+        let resultHtml = "";
+        let inputChars = inputStr.toLowerCase().split('');
+        
+        for (let char of targetStr) {
+            // 检查这个字是否存在于输入题目中
+            // 注意：这种简单的includes会导致非连续的字也被标红，但对查重来说，这通常是好的（关键词撞车）
+            if (inputChars.includes(char.toLowerCase()) && char.trim() !== "") {
+                resultHtml += `<span class="highlight">${char}</span>`;
+            } else {
+                resultHtml += char;
+            }
+        }
+        return resultHtml;
+    }
+
+    function runDetection() {
+        const inputStr = document.getElementById('inputTitle').value.trim();
+        const resultList = document.getElementById('result-list');
+        const resultSection = document.getElementById('result-section');
+
+        if (!inputStr) {
+            alert("请输入题目！");
+            return;
+        }
+
+        resultSection.style.display = "block";
+        resultList.innerHTML = "<div class='empty-tip'>正在计算...</div>";
+
+        // 异步执行防止卡顿
+        setTimeout(() => {
+            // 计算所有题目的相似度
+            let results = titlesData.map(dbTitle => {
+                const score = parseFloat(calculateSimilarity(inputStr, dbTitle));
+                return {
+                    original: dbTitle,
+                    score: score,
+                    highlighted: highlightCommonText(inputStr, dbTitle)
+                };
+            });
+
+            // 过滤掉相似度太低的结果（可选，这里保留全部或只取前20）
+            // 排序：高分在前
+            results.sort((a, b) => b.score - a.score);
+            const topResults = results.slice(0, 20); // 只显示前20个
+
+            if (topResults.length === 0) {
+                resultList.innerHTML = "<div class='empty-tip'>没有找到相似的题目。</div>";
+                return;
+            }
+
+            let html = "";
+            topResults.forEach(item => {
+                // 根据分数决定颜色
+                let colorClass = "bg-success";
+                let tipText = "低重复";
+                
+                if (item.score >= 80) {
+                    colorClass = "bg-danger";
+                    tipText = "极高危";
+                } else if (item.score >= 50) {
+                    colorClass = "bg-warning";
+                    tipText = "需留意";
+                } else if (item.score < 20) {
+                    // 分数太低就不显示了，或者作为灰色
+                    return; 
+                }
+
+                html += `
+                    <div class="result-item">
+                        <div class="similarity-badge ${colorClass}">
+                            ${item.score}%
+                            <span>${tipText}</span>
+                        </div>
+                        <div class="result-text">
+                            ${item.highlighted}
+                        </div>
+                    </div>
+                `;
+            });
+
+            if (html === "") {
+                html = "<div class='empty-tip'>题库中没有发现相似度超过 20% 的题目，你的题目很独特！</div>";
+            }
+
+            resultList.innerHTML = html;
+        }, 100);
+    }
+</script>
+
+</body>
+</html>
